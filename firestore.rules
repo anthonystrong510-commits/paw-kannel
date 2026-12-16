@@ -1,0 +1,216 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection health check document (read-only)
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Global primitive helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedOwner() {
+      return isVerifiedUser() && request.auth.token.email == 'muokltd@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedOwner() || (
+        isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // StoreSettings validation blueprint
+    function isValidStoreSettings(data) {
+      return data.keys().hasAll(['storeName', 'tagline', 'whatsappNumber', 'whatsappGreeting', 'kennelCity', 'updatedAt'])
+        && data.keys().hasOnly(['storeName', 'tagline', 'whatsappNumber', 'whatsappGreeting', 'kennelCity', 'updatedAt'])
+        && data.storeName is string && data.storeName.size() >= 2 && data.storeName.size() <= 80
+        && data.tagline is string && data.tagline.size() >= 2 && data.tagline.size() <= 180
+        && data.whatsappNumber is string && data.whatsappNumber.size() >= 7 && data.whatsappNumber.size() <= 25
+        && data.whatsappNumber.matches('^[0-9+\\-\\s()]{7,25}$')
+        && data.whatsappGreeting is string && data.whatsappGreeting.size() >= 2 && data.whatsappGreeting.size() <= 300
+        && data.kennelCity is string && data.kennelCity.size() >= 2 && data.kennelCity.size() <= 100
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    // BreedCategory validation blueprint
+    function isValidCategory(data) {
+      return data.keys().hasAll(['name', 'slug', 'description', 'origin', 'temperament', 'coatType', 'sizeClass', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'slug', 'description', 'origin', 'temperament', 'coatType', 'sizeClass', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 60
+        && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 60 && data.slug.matches('^[a-z0-9\\-]+$')
+        && data.description is string && data.description.size() >= 5 && data.description.size() <= 350
+        && data.origin is string && data.origin.size() >= 2 && data.origin.size() <= 60
+        && data.temperament is string && data.temperament.size() >= 2 && data.temperament.size() <= 120
+        && data.coatType is string && data.coatType.size() >= 2 && data.coatType.size() <= 60
+        && data.sizeClass in ['Toy', 'Small', 'Medium', 'Large']
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 999
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    // AdoptionOption validation blueprint
+    function isValidAdoptionOption(data) {
+      return data.keys().hasAll(['title', 'subtitle', 'priceAddOnUsd', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'subtitle', 'priceAddOnUsd', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 80
+        && data.subtitle is string && data.subtitle.size() >= 2 && data.subtitle.size() <= 180
+        && data.priceAddOnUsd is number && data.priceAddOnUsd >= 0 && data.priceAddOnUsd <= 10000
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 999
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    // Puppy validation blueprint
+    function isValidPuppy(data) {
+      return data.keys().hasAll([
+          'name', 'breedId', 'breedName', 'ageWeeks', 'gender', 'color',
+          'weightLbs', 'priceUsd', 'status', 'featured', 'vaccinated',
+          'microchipped', 'pedigreeRegistry', 'description', 'imageUrl',
+          'galleryUrls', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'breedId', 'breedName', 'ageWeeks', 'gender', 'color',
+          'weightLbs', 'priceUsd', 'status', 'featured', 'vaccinated',
+          'microchipped', 'pedigreeRegistry', 'description', 'imageUrl',
+          'galleryUrls', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 60
+        && isValidId(data.breedId)
+        && data.breedName is string && data.breedName.size() >= 2 && data.breedName.size() <= 60
+        && data.ageWeeks is number && data.ageWeeks >= 4 && data.ageWeeks <= 52
+        && data.gender in ['Male', 'Female']
+        && data.color is string && data.color.size() >= 2 && data.color.size() <= 50
+        && data.weightLbs is number && data.weightLbs >= 0.5 && data.weightLbs <= 120
+        && data.priceUsd is number && data.priceUsd >= 100 && data.priceUsd <= 50000
+        && data.status in ['Available', 'Reserved', 'Adopted']
+        && data.featured is bool
+        && data.vaccinated is bool
+        && data.microchipped is bool
+        && data.pedigreeRegistry is string && data.pedigreeRegistry.size() >= 2 && data.pedigreeRegistry.size() <= 60
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 800
+        && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 500
+        && data.galleryUrls is list && data.galleryUrls.size() <= 5
+        && (data.galleryUrls.size() == 0 || (data.galleryUrls[0] is string && data.galleryUrls[0].size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    // AdminUser validation blueprint
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['email', 'role', 'createdAt'])
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && data.role == 'admin'
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    // Store settings (singleton 'store')
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'store';
+      allow list: if false;
+      allow create: if isValidId(settingId)
+        && settingId == 'store'
+        && isValidStoreSettings(incoming())
+        && isAdmin();
+      allow update: if isValidId(settingId)
+        && settingId == 'store'
+        && isValidStoreSettings(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['storeName', 'tagline', 'whatsappNumber', 'whatsappGreeting', 'kennelCity', 'updatedAt'])
+        && isAdmin();
+      allow delete: if false;
+    }
+
+    // Breed categories
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if resource.data.sortOrder >= 0 || isAdmin();
+      allow create: if isValidId(categoryId)
+        && isValidCategory(incoming())
+        && incoming().createdAt == request.time
+        && isAdmin();
+      allow update: if isValidId(categoryId)
+        && isValidCategory(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'description', 'origin', 'temperament', 'coatType', 'sizeClass', 'sortOrder', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    // Adoption & delivery options
+    match /adoptionOptions/{optionId} {
+      allow get: if isValidId(optionId);
+      allow list: if resource.data.sortOrder >= 0 || isAdmin();
+      allow create: if isValidId(optionId)
+        && isValidAdoptionOption(incoming())
+        && incoming().createdAt == request.time
+        && isAdmin();
+      allow update: if isValidId(optionId)
+        && isValidAdoptionOption(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'priceAddOnUsd', 'sortOrder', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isValidId(optionId) && isAdmin();
+    }
+
+    // Puppy listings
+    match /puppies/{puppyId} {
+      allow get: if isValidId(puppyId);
+      allow list: if resource.data.status in ['Available', 'Reserved', 'Adopted'] || isAdmin();
+      allow create: if isValidId(puppyId)
+        && isValidPuppy(incoming())
+        && incoming().createdAt == request.time
+        && isAdmin()
+        && exists(/databases/$(database)/documents/categories/$(incoming().breedId));
+      allow update: if isValidId(puppyId)
+        && isValidPuppy(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'breedId', 'breedName', 'ageWeeks', 'gender', 'color',
+          'weightLbs', 'priceUsd', 'status', 'featured', 'vaccinated',
+          'microchipped', 'pedigreeRegistry', 'description', 'imageUrl',
+          'galleryUrls', 'updatedAt'
+        ])
+        && isAdmin()
+        && exists(/databases/$(database)/documents/categories/$(incoming().breedId));
+      allow delete: if isValidId(puppyId) && isAdmin();
+    }
+
+    // Authorized administrators
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && isAdmin();
+      allow list: if isAdmin() && resource.data.role == 'admin';
+      allow create: if isValidId(adminUid) && isValidAdminUser(incoming()) && isAdmin();
+      allow update: if false;
+      allow delete: if isValidId(adminUid) && isAdmin() && adminUid != request.auth.uid;
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "KingPaws Kennel",
+  "description": "Boutique ethical puppy showroom with breed exploration, customizable adoption packages, WhatsApp concierge handoff, and the /kingadmin kennel management console.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
